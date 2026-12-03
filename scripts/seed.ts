@@ -2,7 +2,8 @@
  * Resets the database to demo data: four fictional courses and a sprinkling of bookings
  * over the booking window. Also clears the Redis cache and rebuilds the recent-bookings feed.
  *
- *   npm run db:seed
+ *   npm run db:seed              reset to demo data (deletes all bookings)
+ *   npm run db:seed -- --if-empty  only seed a database with no courses (used by the Vercel build)
  */
 import { config } from "dotenv";
 import { desc, eq, sql } from "drizzle-orm";
@@ -87,6 +88,16 @@ async function main() {
 
   const client = postgres(databaseUrl, { max: 1, prepare: false });
   const db = drizzle(client);
+
+  if (process.argv.includes("--if-empty")) {
+    const [{ count }] = await db.select({ count: sql<number>`count(*)::int` }).from(courses);
+    if (count > 0) {
+      console.log(`Database already has ${count} courses; skipping seed.`);
+      await client.end();
+      return;
+    }
+  }
+
   const random = mulberry32(42);
   const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
 

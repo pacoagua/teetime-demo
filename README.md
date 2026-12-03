@@ -33,12 +33,8 @@ npm run dev                  # http://localhost:3000
 
 1. Import this repository in Vercel.
 2. Under **Storage / Marketplace**, add **Neon** (Postgres) and **Upstash for Redis** and connect both to the project. They set `DATABASE_URL` and `REDIS_URL` (or `KV_URL`).
-3. Create tables and demo data in the Neon database from your machine:
-   ```bash
-   DATABASE_URL="<Neon connection string>" REDIS_URL="<Upstash rediss:// URL>" npm run db:migrate
-   DATABASE_URL="<Neon connection string>" REDIS_URL="<Upstash rediss:// URL>" npm run db:seed
-   ```
-4. Redeploy.
+3. Redeploy. Vercel runs the `vercel-build` script, which applies migrations, seeds demo data if the
+   database is empty, then builds the app.
 
 ## Project layout
 
@@ -67,3 +63,4 @@ drizzle/                         SQL migrations
 | `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
 | `npm run db:migrate` | Apply migrations |
 | `npm run db:seed` | Reset to demo data |
+| `npm run vercel-build` | Used by Vercel: migrate, seed if empty, build |
