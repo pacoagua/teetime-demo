@@ -1,69 +1,112 @@
-import Image from "next/image";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { getCourses, getRecentBookings, getTeeSheet } from "@/lib/data";
+import { courseNow, formatDate, formatMoney, formatTime } from "@/lib/time";
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+    <div className="space-y-10">
+      <section>
+        <h1 className="text-3xl font-semibold tracking-tight text-emerald-950 sm:text-4xl">Book your next tee time</h1>
+        <p className="mt-2 max-w-2xl text-stone-600">
+          Live availability for the next two weeks. Pick a course, choose a time, and you&apos;re on the tee sheet.
+        </p>
+      </section>
+
+      <div className="grid gap-8 lg:grid-cols-[1fr_18rem]">
+        <section aria-labelledby="courses-heading">
+          <h2 id="courses-heading" className="sr-only">
+            Courses
+          </h2>
+          <Suspense fallback={<CourseGridSkeleton />}>
+            <CourseGrid />
+          </Suspense>
+        </section>
+
+        <aside aria-labelledby="recent-heading" className="rounded-xl border border-stone-200 bg-white p-4">
+          <h2 id="recent-heading" className="text-sm font-semibold uppercase tracking-wide text-stone-500">
+            Just booked
+          </h2>
+          <Suspense fallback={<p className="mt-3 text-sm text-stone-400">Loading…</p>}>
+            <RecentBookings />
+          </Suspense>
+        </aside>
+      </div>
     </div>
+  );
+}
+
+async function CourseGrid() {
+  await connection(); // "Today" depends on the request time.
+  const now = courseNow();
+  const courses = await getCourses();
+  const sheets = await Promise.all(courses.map((c) => getTeeSheet(c, now.date, now.time)));
+
+  if (courses.length === 0) {
+    return <p className="text-stone-600">No courses yet. Run the seed script to add some.</p>;
+  }
+
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2">
+      {courses.map((course, i) => {
+        const openTimes = sheets[i].filter((s) => s.open > 0).length;
+        return (
+          <li key={course.id}>
+            <Link
+              href={`/courses/${course.slug}`}
+              className="group block h-full rounded-xl border border-stone-200 bg-white p-5 shadow-sm transition hover:border-emerald-600 hover:shadow-md"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="font-semibold text-emerald-950 group-hover:text-emerald-700">{course.name}</h3>
+                <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-sm font-medium text-emerald-800">
+                  {formatMoney(course.greenFeeCents)}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-stone-500">
+                {course.city} · {course.holes} holes · Par {course.par}
+              </p>
+              <p className="mt-3 line-clamp-2 text-sm text-stone-600">{course.description}</p>
+              <p className="mt-4 text-sm font-medium text-emerald-700">
+                {openTimes > 0 ? `${openTimes} tee times open today →` : "Fully booked today — see other days →"}
+              </p>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+async function RecentBookings() {
+  await connection();
+  const recent = await getRecentBookings();
+  if (recent.length === 0) return <p className="mt-3 text-sm text-stone-500">No bookings yet. Be the first!</p>;
+
+  return (
+    <ul className="mt-3 divide-y divide-stone-100">
+      {recent.map((b, i) => (
+        <li key={i} className="py-2 text-sm">
+          <span className="font-medium">{b.golfer}</span>
+          <span className="text-stone-500">
+            {" "}
+            · {b.players} {b.players === 1 ? "player" : "players"}
+          </span>
+          <div className="text-stone-500">
+            {b.course} · {formatDate(b.date)} {formatTime(b.time)}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CourseGridSkeleton() {
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2" aria-hidden>
+      {Array.from({ length: 4 }, (_, i) => (
+        <li key={i} className="h-44 animate-pulse rounded-xl border border-stone-200 bg-white" />
+      ))}
+    </ul>
   );
 }

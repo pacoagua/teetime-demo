@@ -1,36 +1,69 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fairway — tee time booking
 
-## Getting Started
+A full-stack demo app: browse golf courses, see live availability for the next two weeks, and book a tee time.
+The courses are fictional.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, Cache Components, Server Actions) · PostgreSQL with Drizzle ORM · Redis · Tailwind CSS 4 · TypeScript
+
+## What it demonstrates
+
+- **Server Components with streaming.** Pages prerender a static shell; live data streams in through `<Suspense>`.
+- **Server Actions** for booking, with Zod validation and every client-supplied value re-checked on the server.
+- **Safe concurrent booking.** Each booking runs in a Postgres transaction holding an advisory lock on that one tee time, so two golfers can't both take the last spots (max 4 players per tee time).
+- **Redis, three ways:**
+  - Cache-aside for course data and each day's tee sheet, invalidated as soon as a booking commits
+  - Fixed-window rate limiting on booking attempts per IP
+  - A capped list powering the "Just booked" feed
+- **Graceful degradation.** If Redis is missing or down, the app keeps working from Postgres alone.
+
+## Run it locally
+
+Requires Node.js 20.9+ and Docker.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # local Postgres and Redis URLs
+npm run db:up                # start Postgres and Redis in Docker
+npm run db:migrate           # create tables
+npm run db:seed              # demo courses and bookings
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Deploy to Vercel
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Import this repository in Vercel.
+2. Under **Storage / Marketplace**, add **Neon** (Postgres) and **Upstash for Redis** and connect both to the project. They set `DATABASE_URL` and `REDIS_URL` (or `KV_URL`).
+3. Create tables and demo data in the Neon database from your machine:
+   ```bash
+   DATABASE_URL="<Neon connection string>" REDIS_URL="<Upstash rediss:// URL>" npm run db:migrate
+   DATABASE_URL="<Neon connection string>" REDIS_URL="<Upstash rediss:// URL>" npm run db:seed
+   ```
+4. Redeploy.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Project layout
 
-## Learn More
+```
+src/app/page.tsx                 Course list and "Just booked" feed
+src/app/courses/[slug]/page.tsx  Course page: date picker and tee sheet
+src/app/actions.ts               bookTeeTime server action
+src/components/booking-panel.tsx Tee sheet grid and booking form (client component)
+src/lib/data.ts                  Queries, with Redis caching
+src/lib/redis.ts                 Redis client, cache-aside, invalidation, rate limiting
+src/lib/time.ts                  Tee sheet and date helpers (course time zone)
+src/db/schema.ts                 Drizzle schema
+scripts/seed.ts                  Demo data
+drizzle/                         SQL migrations
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Scripts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run typecheck` | Generate route types and run TypeScript |
+| `npm run lint` | ESLint |
+| `npm run db:up` | Start local Postgres and Redis |
+| `npm run db:generate` | Create a migration after changing `src/db/schema.ts` |
+| `npm run db:migrate` | Apply migrations |
+| `npm run db:seed` | Reset to demo data |
